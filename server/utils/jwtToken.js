@@ -13,7 +13,7 @@ export const generateJWTToken = async (user, message, statusCode, res) => {
   return res
     .status(statusCode)
     .cookie('token', token, {
-      httpOnl: true,
+      httpOnly: true,
       maxAge: process.env.COOKIE_EXPIRE * 24 * 60 * 60 * 1000,
       sameSite: 'strict',
       secure: process.env.NODE_ENV !== 'development' ? true : false,

@@ -4,6 +4,10 @@ import { User } from '../models/user.model.js';
 import { generateJWTToken } from '../utils/jwtToken.js';
 import { v2 as cloudinary } from 'cloudinary';
 
+/* 400 Error
+Missing required fields (e.g. email, password)
+Invalid data format (wrong email, number instead of string)
+*/
 export const signup = catchAsyncError(async (req, res, next) => {
   const { fullName, email, password } = req.body;
 
@@ -108,8 +112,8 @@ export const getUser = catchAsyncError(async (req, res, next) => {
   });
 });
 export const updateProfile = catchAsyncError(async (req, res, next) => {
-  const { fullname, email } = req.body;
-  if (fullname.trim().length === 0 || email.trim().length === 0) {
+  const { fullName, email } = req.body;
+  if (fullName?.trim().length === 0 || email?.trim().length === 0) {
     return res.status(400).json({
       success: false,
       message: 'Fullname and email cant be empty.',
@@ -117,11 +121,55 @@ export const updateProfile = catchAsyncError(async (req, res, next) => {
   }
 
   const avatar = req?.files?.avatar;
-  let cloudinaryResponce = {};
+  let cloudinaryResponse = {};
 
   if (avatar) {
     try {
       const oldAvatarPublishedId = req.user?.avatar?.public_id;
-    } catch (err) {}
+      if (oldAvatarPublishedId && oldAvatarPublishedId.length > 0) {
+        await cloudinary.uploader.destroy(oldAvatarPublishedId);
+      }
+      cloudinaryResponse = await cloudinary.uploader.upload(
+        avatar.tempFilePath,
+        {
+          folder: 'CHAT_APP_AVATARS',
+          transformation: [
+            { width: 300, height: 300, crop: 'limit' },
+            { quility: 'auto' },
+            { fetch_format: 'auto' },
+          ],
+        }
+      );
+    } catch (err) {
+      console.error(`Cloudnary upload error: `, err);
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to upload avatar. Please try again later.',
+      });
+    }
   }
+
+  let data = { fullName, email };
+
+  if (
+    avatar &&
+    cloudinaryResponse?.public_id &&
+    cloudinaryResponse?.secure_url
+  ) {
+    data.avatar = {
+      public_id: cloudinaryResponse.public_id,
+      url: cloudinaryResponse.secure_url,
+    };
+  }
+
+  let user = await User.findByIdAndUpdate(req.user._id, data, {
+    new: true,
+    runValidators: true,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: 'Profile updated successfully.',
+    user,
+  });
 });
